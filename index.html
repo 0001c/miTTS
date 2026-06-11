@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiMo TTS 文本转语音</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            /* 日间模式变量 */
+            --bg-gradient-day: linear-gradient(135deg, #64b5f6 0%, #1976d2 100%);
+            --card-bg-day: rgba(255, 255, 255, 0.85);
+            --text-primary-day: #2c3e50;
+            --text-secondary-day: #5a6c7d;
+            --border-color-day: rgba(255, 255, 255, 0.4);
+            --shadow-day: rgba(0, 0, 0, 0.15);
+            
+            /* 夜间模式变量 */
+            --bg-gradient-night: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+            --card-bg-night: rgba(30, 41, 59, 0.85);
+            --text-primary-night: #e2e8f0;
+            --text-secondary-night: #94a3b8;
+            --border-color-night: rgba(100, 125, 150, 0.4);
+            --shadow-night: rgba(0, 0, 0, 0.35);
+            
+            /* 主色调 */
+            --primary-color: #1976d2;
+            --primary-light: #64b5f6;
+            --primary-dark: #1565c0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-gradient-day);
+            min-height: 100vh;
+            padding: 20px;
+            color: var(--text-primary-day);
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        body.night-mode {
+            background: var(--bg-gradient-night);
+            color: var(--text-primary-night);
+        }
+
+        /* 背景装饰元素 */
+        .bg-decoration {
+            position: fixed;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.12;
+            animation: float 25s infinite ease-in-out;
+            z-index: -1;
+        }
+
+        .decoration-1 {
+            background: #64b5f6;
+            top: -100px;
+            right: -100px;
+            animation-delay: 0s;
+        }
+
+        .decoration-2 {
+            background: #1976d2;
+            bottom: -100px;
+            left: -100px;
+            animation-delay: 12s;
+        }
+
+        body.night-mode .decoration-1 {
+            background: #00bcd4;
+        }
+
+        body.night-mode .decoration-2 {
+            background: #03a9f4;
+        }
+
+        @keyframes float {
+            0%, 100% {
+                transform: translate(0, 0) scale(1);
+            }
+            50% {
+                transform: translate(50px, 50px) scale(1.1);
+            }
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: var(--card-bg-day);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border-radius: 20px;
+            border: 1px solid var(--border-color-day);
+            box-shadow: 0 12px 40px var(--shadow-day);
+            overflow: hidden;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .container::before {
+            content: '';
+            position: absolute;
+            top: -1px;
+            left: -1px;
+            right: -1px;
+            bottom: -1px;
+            background: linear-gradient(135deg, rgba(100, 181, 246, 0.2), rgba(25, 118, 210, 0.2));
+            border-radius: 20px;
+            z-index: -1;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .container:hover::before {
+            opacity: 1;
+        }
+
+        body.night-mode .container {
+            background: var(--card-bg-night);
+            border-color: var(--border-color-night);
+            box-shadow: 0 12px 40px var(--shadow-night);
+        }
+
+        body.night-mode .container::before {
+            background: linear-gradient(135deg, rgba(0, 188, 212, 0.2), rgba(3, 169, 244, 0.2));
+        }
+
+        .header {
+            background: linear-gradient(135deg, rgba(100, 181, 246, 0.2), rgba(25, 118, 210, 0.2));
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            padding: 30px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color-day);
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+            pointer-events: none;
+        }
+
+        body.night-mode .header {
+            background: linear-gradient(135deg, rgba(0, 188, 212, 0.2), rgba(3, 169, 244, 0.2));
+            border-bottom-color: var(--border-color-night);
+        }
+
+        body.night-mode .header::before {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            color: var(--text-primary-day);
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        body.night-mode .header h1 {
+            color: var(--text-primary-night);
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.8;
+            color: var(--text-secondary-day);
+        }
+
+        body.night-mode .header p {
+            color: var(--text-secondary-night);
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .input-section {
+            margin-bottom: 30px;
+        }
+
+        .input-section label {
+            display: block;
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: var(--text-primary-day);
+        }
+
+        body.night-mode .input-section label {
+            color: var(--text-primary-night);
+        }
+
+        .input-section textarea {
+            width: 100%;
+            padding: 15px;
+            font-size: 1rem;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 12px;
+            resize: vertical;
+            min-height: 200px;
+            font-family: inherit;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            color: var(--text-primary-day);
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .input-section textarea {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+            color: var(--text-primary-night);
+        }
+
+        .input-section textarea:focus {
+            outline: none;
+            border-color: rgba(25, 118, 210, 0.7);
+            box-shadow: 0 0 0 3px rgba(100, 181, 246, 0.2);
+            background: rgba(255, 255, 255, 0.95);
+            transform: translateY(-1px);
+        }
+
+        body.night-mode .input-section textarea:focus {
+            border-color: rgba(0, 188, 212, 0.7);
+            box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.2);
+            background: rgba(30, 41, 59, 0.95);
+        }
+
+        .input-info {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: var(--text-secondary-day);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        body.night-mode .input-info {
+            color: var(--text-secondary-night);
+        }
+
+        .character-count {
+            font-weight: 600;
+        }
+
+        .character-count.warning {
+            color: #ffc107;
+        }
+
+        .character-count.error {
+            color: #dc3545;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            font-size: 1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .btn:hover::before {
+            opacity: 1;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #64b5f6 0%, #1976d2 100%);
+            color: white;
+            box-shadow: 0 6px 20px rgba(100, 181, 246, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .btn-primary:hover::before {
+            left: 100%;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(25, 118, 210, 0.5);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.8);
+            color: var(--text-primary-day);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        body.night-mode .btn-secondary {
+            background: rgba(30, 30, 50, 0.8);
+            color: var(--text-primary-night);
+            border-color: rgba(100, 100, 150, 0.3);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.9);
+        }
+
+        body.night-mode .btn-secondary:hover {
+            background: rgba(30, 30, 50, 0.9);
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            display: none;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .status {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+        }
+
+        .status.loading {
+            background: rgba(255, 255, 204, 0.8);
+            color: #856404;
+            display: block;
+            border-color: rgba(255, 200, 0, 0.3);
+        }
+
+        body.night-mode .status.loading {
+            background: rgba(100, 100, 50, 0.8);
+        }
+
+        .status.success {
+            background: rgba(200, 255, 200, 0.8);
+            color: #155724;
+            display: block;
+            border-color: rgba(0, 200, 0, 0.3);
+        }
+
+        body.night-mode .status.success {
+            background: rgba(50, 100, 50, 0.8);
+        }
+
+        .status.error {
+            background: rgba(255, 200, 200, 0.8);
+            color: #721c24;
+            display: block;
+            border-color: rgba(200, 0, 0, 0.3);
+        }
+
+        body.night-mode .status.error {
+            background: rgba(100, 50, 50, 0.8);
+        }
+
+        .status.info {
+            background: rgba(200, 255, 255, 0.8);
+            color: #0c5460;
+            display: block;
+            border-color: rgba(0, 200, 200, 0.3);
+        }
+
+        body.night-mode .status.info {
+            background: rgba(50, 100, 100, 0.8);
+        }
+
+        .audio-section {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .audio-section {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+        }
+
+        .audio-controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .play-button {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #64b5f6 0%, #1976d2 100%);
+            color: white;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 
+                0 8px 24px rgba(100, 181, 246, 0.4),
+                inset 0 1px 3px rgba(255, 255, 255, 0.5);
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .play-button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), transparent 50%);
+            border-radius: 50%;
+            transform: scale(0.8);
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .play-button:hover:not(:disabled)::before {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        body.night-mode .play-button {
+            border-color: rgba(100, 125, 150, 0.4);
+            box-shadow: 
+                0 8px 24px rgba(0, 0, 0, 0.35),
+                inset 0 1px 3px rgba(255, 255, 255, 0.1);
+        }
+
+        .play-button:hover:not(:disabled) {
+            transform: scale(1.08);
+            box-shadow: 
+                0 12px 32px rgba(25, 118, 210, 0.5),
+                inset 0 1px 3px rgba(255, 255, 255, 0.6);
+        }
+
+        .play-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+
+        .play-button.playing {
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            box-shadow: 
+                0 8px 24px rgba(40, 167, 69, 0.4),
+                inset 0 1px 3px rgba(255, 255, 255, 0.5);
+        }
+
+        body.night-mode .play-button.playing {
+            box-shadow: 
+                0 8px 24px rgba(40, 167, 69, 0.3),
+                inset 0 1px 3px rgba(255, 255, 255, 0.1);
+        }
+
+        .play-button:active:not(:disabled) {
+            transform: scale(0.98);
+            box-shadow: 0 4px 16px rgba(100, 181, 246, 0.4);
+        }
+
+        body.night-mode .play-button:active:not(:disabled) {
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+        }
+
+        .progress-container {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 5px;
+        }
+
+        body.night-mode .progress-bar {
+            background: rgba(100, 100, 150, 0.5);
+        }
+
+        .progress {
+            height: 100%;
+            background: linear-gradient(135deg, #64b5f6 0%, #1976d2 100%);
+            transition: width 0.1s ease;
+        }
+
+        body.night-mode .progress {
+            background: linear-gradient(135deg, #00bcd4 0%, #03a9f4 100%);
+        }
+
+        .progress-time {
+            font-size: 0.875rem;
+            color: var(--text-secondary-day);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        body.night-mode .progress-time {
+            color: var(--text-secondary-night);
+        }
+
+        .download-section {
+            margin-top: 20px;
+        }
+
+        .download-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            color: white;
+            text-decoration: none;
+            border-radius: 14px;
+            font-weight: 600;
+            font-size: 1rem;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 
+                0 8px 24px rgba(40, 167, 69, 0.3),
+                inset 0 1px 3px rgba(255, 255, 255, 0.5);
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .download-link::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), transparent 50%);
+            border-radius: 14px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .download-link:hover::before {
+            opacity: 1;
+        }
+
+        body.night-mode .download-link {
+            border-color: rgba(100, 100, 150, 0.3);
+            box-shadow: 
+                0 8px 24px rgba(40, 167, 69, 0.2),
+                inset 0 1px 3px rgba(255, 255, 255, 0.1);
+        }
+
+        .download-link:hover {
+            background: linear-gradient(135deg, #218838 0%, #1e7e34 100%);
+            transform: translateY(-3px);
+            box-shadow: 
+                0 12px 32px rgba(40, 167, 69, 0.4),
+                inset 0 1px 3px rgba(255, 255, 255, 0.6);
+        }
+
+        .download-link:active {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(40, 167, 69, 0.4);
+        }
+
+        body.night-mode .download-link:active {
+            box-shadow: 0 6px 16px rgba(40, 167, 69, 0.3);
+        }
+
+        /* 日间/夜间模式切换控件 */
+        .theme-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+        }
+
+        .theme-toggle-btn {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 25px;
+            color: var(--text-primary-day);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        body.night-mode .theme-toggle-btn {
+            background: rgba(30, 30, 50, 0.9);
+            border-color: rgba(100, 100, 150, 0.3);
+            color: var(--text-primary-night);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .theme-toggle-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .theme-icon {
+            font-size: 1.2rem;
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .theme-icon {
+            transform: rotate(180deg);
+        }
+
+        .style-options {
+            margin-bottom: 30px;
+        }
+
+        .style-options > label {
+            display: block;
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        /* 维度样式 */
+        .style-dimension {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        body.night-mode .style-dimension {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+        }
+
+        .style-dimension h4 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: var(--text-primary-day);
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        body.night-mode .style-dimension h4 {
+            color: var(--text-primary-night);
+            border-bottom-color: rgba(100, 100, 150, 0.3);
+        }
+
+        /* 维度选项样式 */
+        .dimension-options {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .radio-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.8);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.9rem;
+            color: var(--text-secondary-day);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        body.night-mode .radio-label {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+            color: var(--text-secondary-night);
+        }
+
+        .radio-label:hover {
+            border-color: var(--primary-color);
+            background: rgba(255, 255, 255, 0.9);
+            color: var(--primary-color);
+        }
+
+        body.night-mode .radio-label:hover {
+            border-color: var(--primary-color);
+            background: rgba(30, 30, 50, 0.9);
+            color: var(--primary-light);
+        }
+
+        .radio-label input[type="radio"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            accent-color: var(--primary-color);
+        }
+
+        .radio-label input[type="radio"]:checked + span {
+            color: var(--primary-color);
+            font-weight: 600;
+        }
+
+        body.night-mode .radio-label input[type="radio"]:checked + span {
+            color: var(--primary-light);
+        }
+
+        .radio-label input[type="radio"]:checked {
+            background: var(--primary-color);
+        }
+
+        /* 选中状态样式 */
+        .radio-label:has(input[type="radio"]:checked) {
+            border-color: var(--primary-color);
+            background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary-color) 100%);
+            color: white;
+        }
+
+        .radio-label:has(input[type="radio"]:checked) span {
+            color: white;
+        }
+
+        .voice-options {
+            margin-bottom: 30px;
+        }
+
+        .voice-options label {
+            display: block;
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: var(--text-primary-day);
+        }
+
+        body.night-mode .voice-options label {
+            color: var(--text-primary-night);
+        }
+
+        .voice-select {
+            width: 100%;
+            padding: 12px;
+            font-size: 1rem;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            cursor: pointer;
+            transition: border-color 0.3s ease;
+            color: var(--text-primary-day);
+        }
+
+        body.night-mode .voice-select {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+            color: var(--text-primary-night);
+        }
+
+        .voice-select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(100, 181, 246, 0.2);
+        }
+
+        body.night-mode .voice-select:focus {
+            border-color: var(--primary-light);
+            box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.2);
+        }
+        
+        /* 转换频率限制指示器样式 */
+        .cooldown-indicator {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .cooldown-indicator {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+        }
+
+        .cooldown-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 4px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+
+        body.night-mode .cooldown-bar {
+            background: rgba(100, 100, 150, 0.5);
+        }
+
+        .cooldown-progress {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+            width: 0%;
+        }
+
+        body.night-mode .cooldown-progress {
+            background: linear-gradient(90deg, #00bcd4 0%, #03a9f4 100%);
+        }
+
+        .cooldown-text {
+            font-size: 0.9rem;
+            color: var(--text-secondary-day);
+            margin: 0;
+            line-height: 1.4;
+            text-align: center;
+        }
+
+        body.night-mode .cooldown-text {
+            color: var(--text-secondary-night);
+        }
+
+        #next-available-time {
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+
+        body.night-mode #next-available-time {
+            color: var(--primary-light);
+        }
+        
+        .api-key-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .api-key-section {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+        }
+
+        .api-key-section label {
+            display: block;
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: var(--text-primary-day);
+        }
+
+        body.night-mode .api-key-section label {
+            color: var(--text-primary-night);
+        }
+
+        .api-key-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .api-key-input {
+            flex: 1;
+            min-width: 200px;
+            padding: 12px;
+            font-size: 1rem;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.8);
+            color: var(--text-primary-day);
+            transition: all 0.3s ease;
+        }
+
+        body.night-mode .api-key-input {
+            background: rgba(30, 30, 50, 0.8);
+            border-color: rgba(100, 100, 150, 0.3);
+            color: var(--text-primary-night);
+        }
+
+        .api-key-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            background: rgba(255, 255, 255, 0.9);
+        }
+
+        body.night-mode .api-key-input:focus {
+            border-color: #00bcd4;
+            box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.1);
+            background: rgba(30, 30, 50, 0.9);
+        }
+
+        .api-key-hint {
+            font-size: 0.85rem;
+            color: var(--text-secondary-day);
+            margin: 0;
+            line-height: 1.4;
+        }
+
+        body.night-mode .api-key-hint {
+            color: var(--text-secondary-night);
+        }
+
+        /* 响应式设计优化 */
+        @media (max-width: 768px) {
+            body {
+                padding: 15px;
+            }
+
+            .container {
+                margin: 10px auto;
+                max-width: calc(100% - 20px);
+            }
+
+            .header {
+                padding: 25px 20px;
+            }
+
+            .header h1 {
+                font-size: 2rem;
+            }
+
+            .content {
+                padding: 25px 20px;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+                justify-content: center;
+                padding: 14px 20px;
+            }
+
+            .audio-controls {
+                flex-direction: column;
+            }
+
+            .progress-container {
+                width: 100%;
+            }
+
+            .style-dimension {
+                padding: 15px;
+            }
+
+            .dimension-options {
+                gap: 12px;
+            }
+
+            .radio-label {
+                padding: 8px 14px;
+                font-size: 0.85rem;
+            }
+
+            .theme-toggle {
+                top: 15px;
+                right: 15px;
+            }
+
+            .theme-toggle-btn {
+                padding: 8px 16px;
+                font-size: 0.85rem;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+
+            .header h1 {
+                font-size: 1.75rem;
+            }
+
+            .header p {
+                font-size: 1rem;
+            }
+
+            .content {
+                padding: 20px 15px;
+            }
+
+            .input-section textarea {
+                min-height: 150px;
+                font-size: 0.95rem;
+            }
+
+            .play-button {
+                width: 50px;
+                height: 50px;
+                font-size: 1.3rem;
+            }
+
+            .theme-toggle-btn {
+                padding: 6px 12px;
+                font-size: 0.8rem;
+            }
+
+            .dimension-options {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .radio-label {
+                width: 100%;
+                justify-content: flex-start;
+            }
+        }
+
+        @media (min-width: 1200px) {
+            .container {
+                max-width: 900px;
+                box-shadow: 0 15px 45px var(--shadow-day);
+            }
+
+            body.night-mode .container {
+                box-shadow: 0 15px 45px var(--shadow-night);
+            }
+        }
+
+        .loading-spinner {
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+<body>
+        <!-- 背景装饰元素 -->
+        <div class="bg-decoration decoration-1"></div>
+        <div class="bg-decoration decoration-2"></div>
+        
+        <!-- 日间/夜间模式切换按钮 -->
+        <div class="theme-toggle">
+            <button class="theme-toggle-btn" id="theme-toggle">
+                <span class="theme-icon">☀️</span>
+                <span id="theme-text">白天模式</span>
+            </button>
+        </div>
+        
+        <div class="container">
+        <div class="header">
+            <h1>MiMo TTS 文本转语音</h1>
+            <p>将文本转换为自然流畅的语音</p>
+        </div>
+
+        <div class="content">
+            <div class="input-section">
+                <label for="text-input">输入文本</label>
+                <textarea id="text-input" placeholder="请输入要转换为语音的文本..."></textarea>
+                <div class="input-info">
+                    <span class="character-count" id="char-count">0 / 5000</span>
+                    <span>支持多行文本输入</span>
+                </div>
+            </div>
+
+            <div class="style-options">
+                <label>风格选择系统</label>
+                
+                <!-- 方言选择维度 -->
+                <div class="style-dimension">
+                    <h4>方言选择</h4>
+                    <div class="dimension-options">
+                        <label class="radio-label">
+                            <input type="radio" name="dialect" value="" checked>
+                            <span>标准</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="dialect" value="东北话">
+                            <span>东北话</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="dialect" value="粤语">
+                            <span>粤语</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="dialect" value="台湾腔">
+                            <span>台湾腔</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="dialect" value="四川话">
+                            <span>四川话</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="dialect" value="河南话">
+                            <span>河南话</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- 风格变化维度 -->
+                <div class="style-dimension">
+                    <h4>风格变化</h4>
+                    <div class="dimension-options">
+                        <label class="radio-label">
+                            <input type="radio" name="style" value="" checked>
+                            <span>默认</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="style" value="悄悄话">
+                            <span>悄悄话</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="style" value="夹子音">
+                            <span>夹子音</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="style" value="大声">
+                            <span>大声</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="style" value="低沉">
+                            <span>低沉</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- 角色扮演维度 -->
+                <div class="style-dimension">
+                    <h4>角色扮演</h4>
+                    <div class="dimension-options">
+                        <label class="radio-label">
+                            <input type="radio" name="role" value="" checked>
+                            <span>默认</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="role" value="孙悟空">
+                            <span>孙悟空</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="role" value="林黛玉">
+                            <span>林黛玉</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="role" value="主持人">
+                            <span>主持人</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="role" value="老师">
+                            <span>老师</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="role" value="学生">
+                            <span>学生</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- 语速控制维度 -->
+                <div class="style-dimension">
+                    <h4>语速控制</h4>
+                    <div class="dimension-options">
+                        <label class="radio-label">
+                            <input type="radio" name="speed" value="" checked>
+                            <span>正常</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="speed" value="变慢">
+                            <span>变慢</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="speed" value="快速">
+                            <span>快速</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="speed" value="很慢">
+                            <span>很慢</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="speed" value="极快">
+                            <span>极快</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- 情绪变化维度 -->
+                <div class="style-dimension">
+                    <h4>情绪变化</h4>
+                    <div class="dimension-options">
+                        <label class="radio-label">
+                            <input type="radio" name="emotion" value="" checked>
+                            <span>中性</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="emotion" value="开心">
+                            <span>开心</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="emotion" value="悲伤">
+                            <span>悲伤</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="emotion" value="生气">
+                            <span>生气</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="emotion" value="紧张">
+                            <span>紧张</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="emotion" value="兴奋">
+                            <span>兴奋</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="voice-options">
+                <label for="voice-select">选择音色</label>
+                <select id="voice-select" class="voice-select">
+                    <option value="mimo_default">MiMo-默认</option>
+                    <option value="default_zh">MiMo-中文女声</option>
+                    <option value="default_en">MiMo-英文女声</option>
+                </select>
+            </div>
+            
+            <!-- API Key 设置区域 -->
+            <div class="api-key-section">
+                <label for="api-key-input">API Key 设置</label>
+                <div class="api-key-container">
+                    <input type="password" id="api-key-input" class="api-key-input" placeholder="请输入API Key">
+                    <button id="api-key-save" class="btn btn-secondary">保存</button>
+                    <button id="api-key-clear" class="btn btn-secondary">清除</button>
+                </div>
+                <p class="api-key-hint">API Key 将保存到浏览器本地存储中，刷新页面后会保留</p>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" id="convert-btn">
+                    <span id="convert-text">转换为语音</span>
+                    <span class="loading-spinner" id="convert-spinner" style="display: none;"></span>
+                </button>
+            </div>
+            
+            <!-- 转换频率限制指示器 -->
+            <div class="cooldown-indicator" id="cooldown-indicator" style="display: none;">
+                <div class="cooldown-bar">
+                    <div class="cooldown-progress" id="cooldown-progress"></div>
+                </div>
+                <p class="cooldown-text" id="cooldown-text">下次转换时间：<span id="next-available-time">--:--</span></p>
+            </div>
+
+            <div class="status" id="status"></div>
+
+            <div class="audio-section" id="audio-section" style="display: none;">
+                <h3>音频播放</h3>
+                <div class="audio-controls">
+                    <button class="play-button" id="play-btn" disabled>
+                        <span id="play-icon">▶</span>
+                    </button>
+                    <div class="progress-container">
+                        <div class="progress-bar">
+                            <div class="progress" id="progress"></div>
+                        </div>
+                        <div class="progress-time">
+                            <span id="current-time">0:00</span>
+                            <span id="total-time">0:00</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="download-section">
+                    <a href="#" class="download-link" id="download-link">
+                        <span>📥</span>
+                        <span>下载音频</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 配置参数
+        const MAX_CHARACTERS = 5000;
+        const API_BASE_URL = 'https://api.xiaomimimo.com/v1';
+        
+        // DOM元素
+        const textInput = document.getElementById('text-input');
+        const charCount = document.getElementById('char-count');
+        const convertBtn = document.getElementById('convert-btn');
+        const convertText = document.getElementById('convert-text');
+        const convertSpinner = document.getElementById('convert-spinner');
+        const statusDiv = document.getElementById('status');
+        const audioSection = document.getElementById('audio-section');
+        const playBtn = document.getElementById('play-btn');
+        const playIcon = document.getElementById('play-icon');
+        const progress = document.getElementById('progress');
+        const currentTimeSpan = document.getElementById('current-time');
+        const totalTimeSpan = document.getElementById('total-time');
+        const downloadLink = document.getElementById('download-link');
+        const styleBtns = document.querySelectorAll('.style-btn');
+        const voiceSelect = document.getElementById('voice-select');
+        
+        // 状态变量
+        let audioBlob = null;
+        let audioUrl = null;
+        let audio = null;
+        let selectedStyles = [];
+        let isConverting = false;
+        
+        // 转换频率限制配置
+        const CONVERSION_COOLDOWN = 3000; // 3秒冷却时间（毫秒）
+        let lastConversionTime = 0;
+        
+        // 文本输入事件
+        textInput.addEventListener('input', () => {
+            const length = textInput.value.length;
+            charCount.textContent = `${length} / ${MAX_CHARACTERS}`;
+            
+            if (length > MAX_CHARACTERS) {
+                charCount.className = 'character-count error';
+                textInput.value = textInput.value.substring(0, MAX_CHARACTERS);
+            } else if (length > MAX_CHARACTERS * 0.8) {
+                charCount.className = 'character-count warning';
+            } else {
+                charCount.className = 'character-count';
+            }
+        });
+        
+        // 风格选择系统逻辑
+        const styleDimensions = [
+            'dialect',
+            'style', 
+            'role',
+            'speed',
+            'emotion'
+        ];
+        
+        // 初始化风格选择状态
+        let styleSelection = {
+            dialect: '',
+            style: '', 
+            role: '',
+            speed: '',
+            emotion: ''
+        };
+        
+        // 加载本地存储的选择状态
+        function loadStoredStyleSelection() {
+            const stored = localStorage.getItem('styleSelection');
+            if (stored) {
+                const parsed = JSON.parse(stored);
+                // 验证存储的选择状态
+                Object.keys(parsed).forEach(dimension => {
+                    if (styleDimensions.includes(dimension)) {
+                        styleSelection[dimension] = parsed[dimension];
+                        // 更新UI
+                        const radio = document.querySelector(`input[name="${dimension}"][value="${parsed[dimension]}"]`);
+                        if (radio) {
+                            radio.checked = true;
+                        }
+                    }
+                });
+            }
+        }
+        
+        // 保存风格选择状态到本地存储
+        function saveStyleSelection() {
+            localStorage.setItem('styleSelection', JSON.stringify(styleSelection));
+        }
+        
+        // 处理风格选择变化
+        styleDimensions.forEach(dimension => {
+            const radios = document.querySelectorAll(`input[name="${dimension}"]`);
+            radios.forEach(radio => {
+                radio.addEventListener('change', () => {
+                    if (radio.checked) {
+                        styleSelection[dimension] = radio.value;
+                        saveStyleSelection();
+                        updateSelectedStylesDisplay();
+                    }
+                });
+            });
+        });
+        
+        // 更新选中风格的可视化显示
+        function updateSelectedStylesDisplay() {
+            // 可以在这里添加选中风格的汇总显示
+            // 例如在界面上显示当前选择的所有风格
+            console.log('当前风格选择:', styleSelection);
+        }
+        
+        // 获取有效的风格选择（去除空值）
+        function getEffectiveStyles() {
+            return Object.values(styleSelection).filter(style => style !== '');
+        }
+        
+        // 主题切换功能
+        const themeToggleBtn = document.getElementById('theme-toggle');
+        const themeText = document.getElementById('theme-text');
+        const themeIcon = document.querySelector('.theme-icon');
+        
+        // 加载保存的主题状态
+        function loadStoredTheme() {
+            const storedTheme = localStorage.getItem('theme');
+            if (storedTheme === 'night') {
+                document.body.classList.add('night-mode');
+                themeText.textContent = '夜间模式';
+                themeIcon.textContent = '🌙';
+            } else {
+                document.body.classList.remove('night-mode');
+                themeText.textContent = '白天模式';
+                themeIcon.textContent = '☀️';
+            }
+        }
+        
+        // 保存主题状态到本地存储
+        function saveTheme(theme) {
+            localStorage.setItem('theme', theme);
+        }
+        
+        // 主题切换事件
+        themeToggleBtn.addEventListener('click', () => {
+            const isNightMode = document.body.classList.contains('night-mode');
+            
+            if (isNightMode) {
+                document.body.classList.remove('night-mode');
+                themeText.textContent = '白天模式';
+                themeIcon.textContent = '☀️';
+                saveTheme('day');
+            } else {
+                document.body.classList.add('night-mode');
+                themeText.textContent = '夜间模式';
+                themeIcon.textContent = '🌙';
+                saveTheme('night');
+            }
+        });
+        
+        // 初始化API Key输入框
+        function initApiKeyInput() {
+            const apiKeyInput = document.getElementById('api-key-input');
+            const apiKeySaveBtn = document.getElementById('api-key-save');
+            const apiKeyClearBtn = document.getElementById('api-key-clear');
+            
+            // 尝试从本地存储获取API Key并显示
+            if (typeof localStorage !== 'undefined' && localStorage.getItem('mimo_api_key')) {
+                apiKeyInput.value = localStorage.getItem('mimo_api_key');
+            }
+            
+            // 保存API Key
+            apiKeySaveBtn.addEventListener('click', () => {
+                const apiKey = apiKeyInput.value.trim();
+                if (apiKey) {
+                    localStorage.setItem('mimo_api_key', apiKey);
+                    showStatus('API Key 已保存到本地存储', 'success');
+                } else {
+                    showStatus('请输入有效的API Key', 'error');
+                }
+            });
+            
+            // 清除API Key
+            apiKeyClearBtn.addEventListener('click', () => {
+                apiKeyInput.value = '';
+                localStorage.removeItem('mimo_api_key');
+                showStatus('API Key 已清除', 'info');
+            });
+        }
+        
+        // 初始化
+        loadStoredStyleSelection();
+        loadStoredTheme();
+        initApiKeyInput();
+        loadLastConversionTime();
+        
+        // 加载上次转换时间
+        function loadLastConversionTime() {
+            const storedTime = localStorage.getItem('lastConversionTime');
+            if (storedTime) {
+                lastConversionTime = parseInt(storedTime);
+            }
+            
+            // 检查是否需要更新冷却倒计时
+            checkCooldownStatus();
+        }
+        
+        // 检查冷却状态
+        function checkCooldownStatus() {
+            const currentTime = Date.now();
+            const timeSinceLastConversion = currentTime - lastConversionTime;
+            
+            if (timeSinceLastConversion < CONVERSION_COOLDOWN) {
+                const remainingTime = CONVERSION_COOLDOWN - timeSinceLastConversion;
+                const progress = 100 - ((remainingTime / CONVERSION_COOLDOWN) * 100);
+                
+                // 显示冷却指示器
+                const cooldownIndicator = document.getElementById('cooldown-indicator');
+                const cooldownProgress = document.getElementById('cooldown-progress');
+                const cooldownText = document.getElementById('cooldown-text');
+                const nextAvailableTime = document.getElementById('next-available-time');
+                
+                cooldownIndicator.style.display = 'block';
+                cooldownProgress.style.width = `${progress}%`;
+                
+                // 计算下次可用时间
+                const nextTime = new Date(Date.now() + remainingTime);
+                const timeStr = `${String(nextTime.getMinutes()).padStart(2, '0')}:${String(nextTime.getSeconds()).padStart(2, '0')}`;
+                nextAvailableTime.textContent = timeStr;
+                
+                // 禁用转换按钮
+                convertBtn.disabled = true;
+                convertText.textContent = `请等待 ${Math.ceil(remainingTime / 1000)}秒`;
+                
+                // 设置定时器在冷却结束后重新启用按钮和隐藏指示器
+                setTimeout(() => {
+                    convertBtn.disabled = false;
+                    convertText.textContent = '转换为语音';
+                    cooldownIndicator.style.display = 'none';
+                }, remainingTime);
+            }
+        }
+        
+        // 转换按钮点击事件
+        convertBtn.addEventListener('click', async () => {
+            if (isConverting) return;
+            
+            // 检查转换频率限制
+            const currentTime = Date.now();
+            const timeSinceLastConversion = currentTime - lastConversionTime;
+            
+            if (timeSinceLastConversion < CONVERSION_COOLDOWN) {
+                const remainingTime = Math.ceil((CONVERSION_COOLDOWN - timeSinceLastConversion) / 1000);
+                showStatus(`转换过于频繁，请等待 ${remainingTime} 秒后再次尝试`, 'error');
+                return;
+            }
+            
+            const text = textInput.value.trim();
+            if (!text) {
+                showStatus('请输入要转换的文本', 'error');
+                return;
+            }
+            
+            if (text.length > MAX_CHARACTERS) {
+                showStatus(`文本长度超过限制（${MAX_CHARACTERS}字符）`, 'error');
+                return;
+            }
+            
+            // 记录转换开始时间
+            lastConversionTime = currentTime;
+            localStorage.setItem('lastConversionTime', lastConversionTime.toString());
+            
+            await convertToSpeech(text);
+        });
+        
+        // 转换为语音
+        async function convertToSpeech(text) {
+            isConverting = true;
+            convertBtn.disabled = true;
+            convertText.textContent = '转换中...';
+            convertSpinner.style.display = 'block';
+            showStatus('正在转换文本为语音，请稍候...', 'loading');
+            
+            try {
+                // 格式化文本，添加风格标签
+                const effectiveStyles = getEffectiveStyles();
+                const formattedText = effectiveStyles.length > 0 
+                    ? `<style>${effectiveStyles.join(' ')}</style>${text}` 
+                    : text;
+                
+                // 获取API Key
+                let apiKey = '';
+                
+                // 尝试从环境变量获取
+                if (typeof process !== 'undefined' && process.env.MIMO_API_KEY) {
+                    apiKey = process.env.MIMO_API_KEY;
+                } 
+                // 尝试从本地存储获取
+                else if (typeof localStorage !== 'undefined' && localStorage.getItem('mimo_api_key')) {
+                    apiKey = localStorage.getItem('mimo_api_key');
+                } 
+                // 尝试从页面配置获取
+                else if (window.MIMO_API_KEY) {
+                    apiKey = window.MIMO_API_KEY;
+                } 
+                // 未配置 API Key
+                else {
+                    showStatus('请先设置 API Key（在页面 API Key 设置区域输入并保存）', 'error');
+                    isConverting = false;
+                    convertBtn.disabled = false;
+                    convertText.textContent = '转换为语音';
+                    convertSpinner.style.display = 'none';
+                    return;
+                }
+                
+                // 调用API
+                const response = await fetch(`${API_BASE_URL}/chat/completions`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'api-key': apiKey
+                    },
+                    body: JSON.stringify({
+                        model: 'mimo-v2-tts',
+                        messages: [
+                            {
+                                role: 'assistant',
+                                content: formattedText
+                            }
+                        ],
+                        audio: {
+                            format: 'wav',
+                            voice: voiceSelect.value
+                        }
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`API请求失败: ${response.status} ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                const audioData = data.choices[0].message.audio.data;
+                
+                // 解码base64音频数据
+                audioBlob = base64ToBlob(audioData, 'audio/wav');
+                audioUrl = URL.createObjectURL(audioBlob);
+                
+                // 创建音频对象
+                audio = new Audio(audioUrl);
+                
+                // 设置音频事件
+                audio.addEventListener('loadedmetadata', () => {
+                    totalTimeSpan.textContent = formatTime(audio.duration);
+                });
+                
+                audio.addEventListener('timeupdate', () => {
+                    const progressPercent = (audio.currentTime / audio.duration) * 100;
+                    progress.style.width = `${progressPercent}%`;
+                    currentTimeSpan.textContent = formatTime(audio.currentTime);
+                });
+                
+                audio.addEventListener('ended', () => {
+                    playIcon.textContent = '▶';
+                    playBtn.classList.remove('playing');
+                    progress.style.width = '0%';
+                    currentTimeSpan.textContent = '0:00';
+                });
+                
+                audio.addEventListener('error', () => {
+                    showStatus('音频加载失败，请重试', 'error');
+                });
+                
+                // 显示音频播放区域
+                audioSection.style.display = 'block';
+                playBtn.disabled = false;
+                showStatus('转换成功！', 'success');
+                
+            } catch (error) {
+                console.error('转换失败:', error);
+                showStatus(`转换失败: ${error.message}`, 'error');
+            } finally {
+                isConverting = false;
+                convertBtn.disabled = false;
+                convertText.textContent = '转换为语音';
+                convertSpinner.style.display = 'none';
+            }
+        }
+        
+        // 播放按钮点击事件
+        playBtn.addEventListener('click', () => {
+            if (!audio) return;
+            
+            if (audio.paused) {
+                audio.play();
+                playIcon.textContent = '⏸';
+                playBtn.classList.add('playing');
+            } else {
+                audio.pause();
+                playIcon.textContent = '▶';
+                playBtn.classList.remove('playing');
+            }
+        });
+        
+        // 下载按钮点击事件
+        downloadLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (!audioBlob) return;
+            
+            const a = document.createElement('a');
+            a.href = audioUrl;
+            a.download = `audio_${new Date().getTime()}.wav`;
+            a.click();
+        });
+        
+        // 显示状态
+        function showStatus(message, type) {
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+            statusDiv.style.display = 'block';
+        }
+        
+        // 格式化时间
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        // Base64转Blob
+        function base64ToBlob(base64, mimeType) {
+            const byteCharacters = atob(base64);
+            const byteArrays = [];
+            
+            for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+                const slice = byteCharacters.slice(offset, offset + 512);
+                const byteNumbers = new Array(slice.length);
+                
+                for (let i = 0; i < slice.length; i++) {
+                    byteNumbers[i] = slice.charCodeAt(i);
+                }
+                
+                const byteArray = new Uint8Array(byteNumbers);
+                byteArrays.push(byteArray);
+            }
+            
+            return new Blob(byteArrays, { type: mimeType });
+        }
+    </script>
+</body>
+</html>

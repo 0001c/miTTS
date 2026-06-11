@@ -1,0 +1,31 @@
+# 依赖目录
+node_modules/
+
+# 环境变量文件
+.env
+.env.local
+.env.*.local
+
+# 生成的音频文件
+*.wav
+*.mp3
+*.ogg
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 本地 Netlify 文件夹
+.netlify
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
